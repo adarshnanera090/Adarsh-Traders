@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Gujarati", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-obsidian: #0b0d0c;
+  --color-charcoal: #121614;
+  --color-surface: #181d1a;
+  --color-surface-elevated: #1f2622;
+  --color-agri-deep: #123326;
+  --color-agri-mid: #1c4c39;
+  --color-gold: #d4a948;
+  --color-gold-bright: #ecc86e;
+  --color-bronze: #9c7233;
+  --color-cream: #f5efe2;
+  --color-cream-muted: #b8b09c;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #0b0d0c;
+    color: #f5efe2;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.gold-hairline {
+  border-color: rgba(212, 169, 72, 0.22);
+}
+
+.gold-text-gradient {
+  background: linear-gradient(115deg, #f3d68b 0%, #d4a948 45%, #a87b32 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gold-button {
+  background: linear-gradient(135deg, #e5be63 0%, #c69638 100%);
+  color: #0d100e;
+}
+
+.gold-button:hover {
+  background: linear-gradient(135deg, #f1cf7a 0%, #d4a948 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

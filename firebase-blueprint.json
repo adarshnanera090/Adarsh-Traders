@@ -1,0 +1,294 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer, staff, or admin profile for Adarsh Traders.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "role": { "type": "string", "enum": ["farmer", "mill_owner", "buyer", "staff", "admin"] },
+        "village": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 400 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "gstNumber": { "type": "string", "maxLength": 30 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized staff record granting operational access in the admin console.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "permissions": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "isActive", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Agricultural commodity catalog item traded by Adarsh Traders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gujaratiName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["gram", "cumin", "groundnut", "pulses", "other"] },
+        "variety": { "type": "string", "maxLength": 120 },
+        "grade": { "type": "string", "maxLength": 80 },
+        "qualityDetails": { "type": "string", "maxLength": 500 },
+        "availability": { "type": "string", "enum": ["in_stock", "seasonal", "limited", "on_request"] },
+        "indicativeRatePerQuintal": { "type": "number" },
+        "rateSource": { "type": "string", "enum": ["demo_sample", "manual_entry", "api_feed"] },
+        "minBulkQuintals": { "type": "number" },
+        "moistureSpec": { "type": "string", "maxLength": 80 },
+        "origin": { "type": "string", "maxLength": 160 },
+        "imageUrl": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "variety", "grade", "availability", "indicativeRatePerQuintal", "createdAt", "updatedAt"]
+    },
+    "MarketRate": {
+      "title": "MarketRate",
+      "description": "Mandi rate record with explicit provenance labeling.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "commodity": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "variety": { "type": "string", "maxLength": 100 },
+        "market": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 80 },
+        "minRate": { "type": "number" },
+        "maxRate": { "type": "number" },
+        "modalRate": { "type": "number" },
+        "previousRate": { "type": "number" },
+        "arrivalTonnes": { "type": "number" },
+        "sourceType": { "type": "string", "enum": ["demo_sample", "manual_entry", "api_feed"] },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "commodity", "market", "district", "state", "minRate", "maxRate", "modalRate", "sourceType", "sourceName", "createdAt", "updatedAt"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Farmer sell inquiry, mill owner bulk sell inquiry, or wholesale buyer quote request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inquiryType": { "type": "string", "enum": ["farmer_sell", "mill_bulk", "buyer_quote"] },
+        "status": { "type": "string", "enum": ["pending", "reviewing", "quoted", "accepted", "rejected", "completed", "cancelled"] },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "gstNumber": { "type": "string", "maxLength": 30 },
+        "village": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array" },
+        "totalEstimatedValue": { "type": "number" },
+        "harvestDate": { "type": "string", "maxLength": 30 },
+        "preferredDate": { "type": "string", "maxLength": 30 },
+        "packagingDetails": { "type": "string", "maxLength": 250 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "assignedStaffId": { "type": "string", "maxLength": 128 },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "photoNames": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "inquiryType", "status", "contactName", "phone", "items", "totalEstimatedValue", "createdAt", "updatedAt"]
+    },
+    "VisitRequest": {
+      "title": "VisitRequest",
+      "description": "On-site inspection and procurement visit request from farmers or mill owners.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerCategory": { "type": "string", "enum": ["farmer", "mill_owner"] },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "village": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 400 },
+        "mapsUrl": { "type": "string", "maxLength": 400 },
+        "commoditiesSummary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "estimatedTotalQuintals": { "type": "number" },
+        "preferredDate": { "type": "string", "maxLength": 30 },
+        "preferredTime": { "type": "string", "maxLength": 40 },
+        "instructions": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["requested", "scheduled", "inspected", "completed", "rejected"] },
+        "scheduledDate": { "type": "string", "maxLength": 40 },
+        "assignedStaffId": { "type": "string", "maxLength": 128 },
+        "inspectionNotes": { "type": "string", "maxLength": 800 },
+        "actualWeightQuintals": { "type": "number" },
+        "qualityGrade": { "type": "string", "maxLength": 100 },
+        "finalNegotiatedPrice": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "sellerCategory", "sellerName", "phone", "commoditiesSummary", "estimatedTotalQuintals", "status", "createdAt", "updatedAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Formal purchase or sales quotation issued by Adarsh Traders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inquiryId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "quoteType": { "type": "string", "enum": ["purchase", "sale"] },
+        "commoditySummary": { "type": "string", "maxLength": 400 },
+        "quantityQuintals": { "type": "number" },
+        "ratePerQuintal": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "validUntil": { "type": "string", "maxLength": 30 },
+        "terms": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["sent", "accepted", "rejected", "expired"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "quoteType", "commoditySummary", "quantityQuintals", "ratePerQuintal", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Confirmed wholesale purchase or sales order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quotationId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "orderType": { "type": "string", "enum": ["purchase", "sale"] },
+        "commoditySummary": { "type": "string", "maxLength": 400 },
+        "finalQuantityQuintals": { "type": "number" },
+        "finalRatePerQuintal": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "orderStatus": { "type": "string", "enum": ["confirmed", "pickup_scheduled", "weighed", "in_transit", "delivered", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "partial", "paid"] },
+        "notes": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "orderType", "commoditySummary", "finalQuantityQuintals", "finalRatePerQuintal", "totalAmount", "orderStatus", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for inquiries, visits, quotations, orders, and price alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["inquiry", "visit", "quotation", "order", "price_alert", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "title", "message", "category", "read", "createdAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "Customer mandi price alert threshold.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "commodity": { "type": "string", "maxLength": 100 },
+        "market": { "type": "string", "maxLength": 120 },
+        "targetRatePerQuintal": { "type": "number" },
+        "direction": { "type": "string", "enum": ["above", "below"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "commodity", "targetRatePerQuintal", "direction", "active", "createdAt", "updatedAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Configurable public business banner and contact settings managed by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "headline": { "type": "string", "maxLength": 180 },
+        "subheadline": { "type": "string", "maxLength": 300 },
+        "announcementBanner": { "type": "string", "maxLength": 300 },
+        "businessHours": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "headline", "subheadline", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and role assignments. Accessible only to the owning user, staff, or admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "type": "object" },
+      "description": "Admin authorization markers."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff authorization records managed by admin."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public commodity catalog managed by admin/staff."
+    },
+    "/marketRates/{rateId}": {
+      "schema": { "$ref": "#/entities/MarketRate" },
+      "description": "Public mandi rate feeds and manually updated market rates."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Farmer sell, mill owner bulk sell, and wholesale buyer quotation inquiries."
+    },
+    "/visits/{visitId}": {
+      "schema": { "$ref": "#/entities/VisitRequest" },
+      "description": "On-site inspection visit requests from farmers and mill owners."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Official purchase and sales quotations issued by Adarsh Traders."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Confirmed purchase and sales orders."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped notifications."
+    },
+    "/priceAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "User-scoped commodity price alert rules."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public site content settings editable by admin."
+    }
+  }
+}

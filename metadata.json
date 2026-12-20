@@ -1,0 +1,6 @@
+{
+  "name": "Adarsh Traders — Agricultural Commodity Trading Platform",
+  "description": "Every Seed Will Be Available. Wholesale agricultural commodity trading platform for Gram, Cumin, Groundnut, and Pulses from Jam Rozivada, Bhanvad, Devbhumi Dwarka, Gujarat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,545 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'adarshdn94@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStaff() {
+      return isVerified() && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function isOperator() {
+      return isAdmin() || isStaff();
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function optString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNumber(data, key, minVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal);
+    }
+
+    // Validation Blueprints
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'phone', 'role',
+          'village', 'district', 'address', 'companyName',
+          'gstNumber', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && optString(data, 'phone', 25)
+        && data.role in ['farmer', 'mill_owner', 'buyer', 'staff', 'admin']
+        && optString(data, 'village', 120)
+        && optString(data, 'district', 120)
+        && optString(data, 'address', 400)
+        && optString(data, 'companyName', 160)
+        && optString(data, 'gstNumber', 30)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data, staffId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'designation', 'phone', 'permissions', 'isActive', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == staffId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && optString(data, 'designation', 100)
+        && optString(data, 'phone', 25)
+        && (!( 'permissions' in data) || (data.permissions is list && data.permissions.size() <= 12))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll(['id', 'name', 'category', 'variety', 'grade', 'availability', 'indicativeRatePerQuintal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'gujaratiName', 'category', 'variety', 'grade',
+          'qualityDetails', 'availability', 'indicativeRatePerQuintal',
+          'rateSource', 'minBulkQuintals', 'moistureSpec', 'origin',
+          'imageUrl', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == productId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && optString(data, 'gujaratiName', 120)
+        && data.category in ['gram', 'cumin', 'groundnut', 'pulses', 'other']
+        && data.variety is string && data.variety.size() <= 120
+        && data.grade is string && data.grade.size() <= 80
+        && optString(data, 'qualityDetails', 500)
+        && data.availability in ['in_stock', 'seasonal', 'limited', 'on_request']
+        && data.indicativeRatePerQuintal is number && data.indicativeRatePerQuintal >= 0
+        && (!( 'rateSource' in data) || data.rateSource in ['demo_sample', 'manual_entry', 'api_feed'])
+        && optNumber(data, 'minBulkQuintals', 0)
+        && optString(data, 'moistureSpec', 80)
+        && optString(data, 'origin', 160)
+        && optString(data, 'imageUrl', 400)
+        && optString(data, 'description', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketRate(data, rateId) {
+      return data.keys().hasAll(['id', 'commodity', 'market', 'district', 'state', 'minRate', 'maxRate', 'modalRate', 'sourceType', 'sourceName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'commodity', 'variety', 'market', 'district', 'state',
+          'minRate', 'maxRate', 'modalRate', 'previousRate', 'arrivalTonnes',
+          'sourceType', 'sourceName', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == rateId && isValidId(data.id)
+        && data.commodity is string && data.commodity.size() >= 1 && data.commodity.size() <= 100
+        && optString(data, 'variety', 100)
+        && data.market is string && data.market.size() >= 1 && data.market.size() <= 120
+        && data.district is string && data.district.size() >= 1 && data.district.size() <= 120
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.minRate is number && data.minRate >= 0
+        && data.maxRate is number && data.maxRate >= 0
+        && data.modalRate is number && data.modalRate >= 0
+        && optNumber(data, 'previousRate', 0)
+        && optNumber(data, 'arrivalTonnes', 0)
+        && data.sourceType in ['demo_sample', 'manual_entry', 'api_feed']
+        && data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 120
+        && optString(data, 'updatedBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data, inquiryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'inquiryType', 'status', 'contactName', 'phone', 'items', 'totalEstimatedValue', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'inquiryType', 'status', 'contactName', 'phone',
+          'companyName', 'gstNumber', 'village', 'district', 'address',
+          'items', 'totalEstimatedValue', 'harvestDate', 'preferredDate',
+          'packagingDetails', 'notes', 'assignedStaffId', 'adminNotes',
+          'photoNames', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == inquiryId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.inquiryType in ['farmer_sell', 'mill_bulk', 'buyer_quote']
+        && data.status in ['pending', 'reviewing', 'quoted', 'accepted', 'rejected', 'completed', 'cancelled']
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25
+        && optString(data, 'companyName', 160)
+        && optString(data, 'gstNumber', 30)
+        && optString(data, 'village', 120)
+        && optString(data, 'district', 120)
+        && optString(data, 'address', 400)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 10 && data.items[0] is map
+        && data.totalEstimatedValue is number && data.totalEstimatedValue >= 0
+        && optString(data, 'harvestDate', 30)
+        && optString(data, 'preferredDate', 30)
+        && optString(data, 'packagingDetails', 250)
+        && optString(data, 'notes', 1000)
+        && optString(data, 'assignedStaffId', 128)
+        && optString(data, 'adminNotes', 1000)
+        && (!('photoNames' in data) || (data.photoNames is list && data.photoNames.size() <= 8))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVisit(data, visitId) {
+      return data.keys().hasAll(['id', 'ownerId', 'sellerCategory', 'sellerName', 'phone', 'commoditiesSummary', 'estimatedTotalQuintals', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'sellerCategory', 'sellerName', 'phone',
+          'village', 'district', 'address', 'mapsUrl',
+          'commoditiesSummary', 'estimatedTotalQuintals',
+          'preferredDate', 'preferredTime', 'instructions',
+          'status', 'scheduledDate', 'assignedStaffId',
+          'inspectionNotes', 'actualWeightQuintals',
+          'qualityGrade', 'finalNegotiatedPrice', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == visitId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.sellerCategory in ['farmer', 'mill_owner']
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25
+        && optString(data, 'village', 120)
+        && optString(data, 'district', 120)
+        && optString(data, 'address', 400)
+        && optString(data, 'mapsUrl', 400)
+        && data.commoditiesSummary is string && data.commoditiesSummary.size() >= 1 && data.commoditiesSummary.size() <= 500
+        && data.estimatedTotalQuintals is number && data.estimatedTotalQuintals >= 0
+        && optString(data, 'preferredDate', 30)
+        && optString(data, 'preferredTime', 40)
+        && optString(data, 'instructions', 800)
+        && data.status in ['requested', 'scheduled', 'inspected', 'completed', 'rejected']
+        && optString(data, 'scheduledDate', 40)
+        && optString(data, 'assignedStaffId', 128)
+        && optString(data, 'inspectionNotes', 800)
+        && optNumber(data, 'actualWeightQuintals', 0)
+        && optString(data, 'qualityGrade', 100)
+        && optNumber(data, 'finalNegotiatedPrice', 0)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuotation(data, qId) {
+      return data.keys().hasAll(['id', 'customerId', 'quoteType', 'commoditySummary', 'quantityQuintals', 'ratePerQuintal', 'totalAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'inquiryId', 'customerId', 'customerName', 'quoteType',
+          'commoditySummary', 'quantityQuintals', 'ratePerQuintal', 'totalAmount',
+          'validUntil', 'terms', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == qId && isValidId(data.id)
+        && optString(data, 'inquiryId', 128)
+        && data.customerId is string && isValidId(data.customerId)
+        && optString(data, 'customerName', 160)
+        && data.quoteType in ['purchase', 'sale']
+        && data.commoditySummary is string && data.commoditySummary.size() >= 1 && data.commoditySummary.size() <= 400
+        && data.quantityQuintals is number && data.quantityQuintals >= 0
+        && data.ratePerQuintal is number && data.ratePerQuintal >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && optString(data, 'validUntil', 30)
+        && optString(data, 'terms', 1000)
+        && data.status in ['sent', 'accepted', 'rejected', 'expired']
+        && optString(data, 'createdBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, oId) {
+      return data.keys().hasAll(['id', 'customerId', 'orderType', 'commoditySummary', 'finalQuantityQuintals', 'finalRatePerQuintal', 'totalAmount', 'orderStatus', 'paymentStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'quotationId', 'customerId', 'customerName', 'orderType',
+          'commoditySummary', 'finalQuantityQuintals', 'finalRatePerQuintal', 'totalAmount',
+          'orderStatus', 'paymentStatus', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == oId && isValidId(data.id)
+        && optString(data, 'quotationId', 128)
+        && data.customerId is string && isValidId(data.customerId)
+        && optString(data, 'customerName', 160)
+        && data.orderType in ['purchase', 'sale']
+        && data.commoditySummary is string && data.commoditySummary.size() >= 1 && data.commoditySummary.size() <= 400
+        && data.finalQuantityQuintals is number && data.finalQuantityQuintals >= 0
+        && data.finalRatePerQuintal is number && data.finalRatePerQuintal >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.orderStatus in ['confirmed', 'pickup_scheduled', 'weighed', 'in_transit', 'delivered', 'cancelled']
+        && data.paymentStatus in ['pending', 'partial', 'paid']
+        && optString(data, 'notes', 800)
+        && optString(data, 'createdBy', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, nId) {
+      return data.keys().hasAll(['id', 'recipientId', 'title', 'message', 'category', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientId', 'title', 'message', 'category', 'read', 'createdAt'])
+        && data.id is string && data.id == nId && isValidId(data.id)
+        && data.recipientId is string && isValidId(data.recipientId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.category in ['inquiry', 'visit', 'quotation', 'order', 'price_alert', 'system']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPriceAlert(data, aId) {
+      return data.keys().hasAll(['id', 'ownerId', 'commodity', 'targetRatePerQuintal', 'direction', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'commodity', 'market', 'targetRatePerQuintal', 'direction', 'active', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == aId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.commodity is string && data.commodity.size() >= 1 && data.commodity.size() <= 100
+        && optString(data, 'market', 120)
+        && data.targetRatePerQuintal is number && data.targetRatePerQuintal >= 0
+        && data.direction in ['above', 'below']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data, sId) {
+      return data.keys().hasAll(['id', 'headline', 'subheadline', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'headline', 'subheadline', 'announcementBanner', 'businessHours', 'updatedAt'])
+        && data.id is string && data.id == sId && isValidId(data.id)
+        && data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 180
+        && data.subheadline is string && data.subheadline.size() >= 1 && data.subheadline.size() <= 300
+        && optString(data, 'announcementBanner', 300)
+        && optString(data, 'businessHours', 160)
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Users collection (PII isolated to owner or admin/staff)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isOperator());
+      allow list: if isOperator() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role in ['farmer', 'mill_owner', 'buyer'] && incoming().isActive == true)
+        );
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().isActive == existing().isActive
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'phone', 'village', 'district', 'address',
+              'companyName', 'gstNumber', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin role docs
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Staff role docs
+    match /staff/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin()
+        && isValidStaff(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isAdmin()
+        && isValidStaff(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Public commodity products
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) && isOperator()
+        && isValidProduct(incoming(), productId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && isOperator()
+        && isValidProduct(incoming(), productId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Public market rates
+    match /marketRates/{rateId} {
+      allow get: if isValidId(rateId);
+      allow list: if true;
+      allow create: if isValidId(rateId) && isOperator()
+        && isValidMarketRate(incoming(), rateId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(rateId) && isOperator()
+        && isValidMarketRate(incoming(), rateId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(rateId) && isAdmin();
+    }
+
+    // Inquiries (Farmer Sell, Mill Bulk Sell, Wholesale Buyer Quotes)
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
+      allow create: if isValidId(inquiryId) && isVerified()
+        && isValidInquiry(incoming(), inquiryId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inquiryId) && isVerified()
+        && isValidInquiry(incoming(), inquiryId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOperator() ||
+          (
+            existing().ownerId == request.auth.uid
+            && !(existing().status in ['completed', 'cancelled', 'rejected'])
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Visit requests
+    match /visits/{visitId} {
+      allow get: if isValidId(visitId) && isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
+      allow create: if isValidId(visitId) && isVerified()
+        && isValidVisit(incoming(), visitId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'requested'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(visitId) && isVerified()
+        && isValidVisit(incoming(), visitId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOperator() ||
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'requested'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['preferredDate', 'preferredTime', 'instructions', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(visitId) && isAdmin();
+    }
+
+    // Quotations
+    match /quotations/{quotationId} {
+      allow get: if isValidId(quotationId) && isSignedIn() && (existing().customerId == request.auth.uid || isOperator());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isOperator());
+      allow create: if isValidId(quotationId) && isOperator()
+        && isValidQuotation(incoming(), quotationId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(quotationId) && isVerified()
+        && isValidQuotation(incoming(), quotationId)
+        && incoming().id == existing().id
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOperator() ||
+          (
+            existing().customerId == request.auth.uid
+            && existing().status == 'sent'
+            && incoming().status in ['accepted', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(quotationId) && isAdmin();
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().customerId == request.auth.uid || isOperator());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isOperator());
+      allow create: if isValidId(orderId) && isOperator()
+        && isValidOrder(incoming(), orderId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isOperator()
+        && isValidOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().recipientId == request.auth.uid || isOperator());
+      allow list: if isSignedIn() && (existing().recipientId == request.auth.uid || isOperator());
+      allow create: if isValidId(notificationId) && isVerified()
+        && isValidNotification(incoming(), notificationId)
+        && incoming().createdAt == request.time
+        && (isOperator() || incoming().recipientId == request.auth.uid);
+      allow update: if isValidId(notificationId) && isSignedIn()
+        && isValidNotification(incoming(), notificationId)
+        && incoming().id == existing().id
+        && incoming().recipientId == existing().recipientId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (existing().recipientId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+      allow delete: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().recipientId == request.auth.uid));
+    }
+
+    // Price alerts
+    match /priceAlerts/{alertId} {
+      allow get: if isValidId(alertId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(alertId) && isVerified()
+        && isValidPriceAlert(incoming(), alertId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(alertId) && isVerified()
+        && isValidPriceAlert(incoming(), alertId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['targetRatePerQuintal', 'direction', 'active', 'updatedAt']))
+        );
+      allow delete: if isValidId(alertId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Public site settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && isAdmin()
+        && isValidSiteSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}
