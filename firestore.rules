@@ -28,6 +28,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isVerifiedOrGoogle() {
+      return isVerified() || (isSignedIn() && request.auth.token.firebase.sign_in_provider == 'google.com');
+    }
+
     function isAdmin() {
       return isVerified() && (
         request.auth.token.email == 'adarshdn94@gmail.com' ||
@@ -59,14 +63,16 @@ service cloud.firestore {
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'isActive', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'uid', 'email', 'displayName', 'phone', 'role',
+          'uid', 'email', 'displayName', 'fullName', 'phone', 'mobile', 'role',
           'village', 'district', 'address', 'companyName',
           'gstNumber', 'isActive', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && optString(data, 'fullName', 120)
         && optString(data, 'phone', 25)
+        && optString(data, 'mobile', 25)
         && data.role in ['farmer', 'mill_owner', 'buyer', 'staff', 'admin']
         && optString(data, 'village', 120)
         && optString(data, 'district', 120)
@@ -181,34 +187,45 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'ownerId', 'sellerCategory', 'sellerName', 'phone', 'commoditiesSummary', 'estimatedTotalQuintals', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'ownerId', 'sellerCategory', 'sellerName', 'phone',
-          'village', 'district', 'address', 'mapsUrl',
+          'email', 'village', 'district', 'address', 'mapsUrl',
           'commoditiesSummary', 'estimatedTotalQuintals',
+          'quantity', 'unit', 'productDetails',
           'preferredDate', 'preferredTime', 'instructions',
           'status', 'scheduledDate', 'assignedStaffId',
-          'inspectionNotes', 'actualWeightQuintals',
-          'qualityGrade', 'finalNegotiatedPrice', 'createdAt', 'updatedAt'
+          'inspectionNotes', 'adminNotes', 'actualWeightQuintals',
+          'qualityGrade', 'finalNegotiatedPrice',
+          'emailStatus', 'emailSentAt', 'emailError',
+          'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == visitId && isValidId(data.id)
         && data.ownerId is string && isValidId(data.ownerId)
         && data.sellerCategory in ['farmer', 'mill_owner']
         && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 120
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25
+        && optString(data, 'email', 200)
         && optString(data, 'village', 120)
         && optString(data, 'district', 120)
         && optString(data, 'address', 400)
         && optString(data, 'mapsUrl', 400)
         && data.commoditiesSummary is string && data.commoditiesSummary.size() >= 1 && data.commoditiesSummary.size() <= 500
         && data.estimatedTotalQuintals is number && data.estimatedTotalQuintals >= 0
+        && optNumber(data, 'quantity', 0)
+        && (!('unit' in data) || data.unit in ['kg', 'quintal', 'metric_ton'])
+        && optString(data, 'productDetails', 500)
         && optString(data, 'preferredDate', 30)
         && optString(data, 'preferredTime', 40)
         && optString(data, 'instructions', 800)
-        && data.status in ['requested', 'scheduled', 'inspected', 'completed', 'rejected']
+        && data.status in ['requested', 'pending', 'scheduled', 'confirmed', 'assigned', 'inspected', 'completed', 'cancelled', 'rejected']
         && optString(data, 'scheduledDate', 40)
         && optString(data, 'assignedStaffId', 128)
         && optString(data, 'inspectionNotes', 800)
+        && optString(data, 'adminNotes', 1000)
         && optNumber(data, 'actualWeightQuintals', 0)
         && optString(data, 'qualityGrade', 100)
         && optNumber(data, 'finalNegotiatedPrice', 0)
+        && (!('emailStatus' in data) || data.emailStatus in ['pending', 'sent', 'failed', 'unconfigured'])
+        && optString(data, 'emailSentAt', 60)
+        && optString(data, 'emailError', 300)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -308,7 +325,7 @@ service cloud.firestore {
       allow get: if isValidId(userId) && (isOwner(userId) || isOperator());
       allow list: if isOperator() || (isSignedIn() && existing().uid == request.auth.uid);
       allow create: if isValidId(userId)
-        && isVerified()
+        && isVerifiedOrGoogle()
         && isValidUser(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
@@ -317,7 +334,7 @@ service cloud.firestore {
           (isOwner(userId) && incoming().role in ['farmer', 'mill_owner', 'buyer'] && incoming().isActive == true)
         );
       allow update: if isValidId(userId)
-        && isVerified()
+        && isVerifiedOrGoogle()
         && isValidUser(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
@@ -329,7 +346,7 @@ service cloud.firestore {
             && incoming().role == existing().role
             && incoming().isActive == existing().isActive
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'phone', 'village', 'district', 'address',
+              'displayName', 'fullName', 'phone', 'mobile', 'village', 'district', 'address',
               'companyName', 'gstNumber', 'updatedAt'
             ])
           )
@@ -380,11 +397,11 @@ service cloud.firestore {
     match /marketRates/{rateId} {
       allow get: if isValidId(rateId);
       allow list: if true;
-      allow create: if isValidId(rateId) && isOperator()
+      allow create: if isValidId(rateId) && isAdmin()
         && isValidMarketRate(incoming(), rateId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isValidId(rateId) && isOperator()
+      allow update: if isValidId(rateId) && isAdmin()
         && isValidMarketRate(incoming(), rateId)
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
@@ -396,7 +413,7 @@ service cloud.firestore {
     match /inquiries/{inquiryId} {
       allow get: if isValidId(inquiryId) && isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
-      allow create: if isValidId(inquiryId) && isVerified()
+      allow create: if isValidId(inquiryId) && isVerifiedOrGoogle()
         && isValidInquiry(incoming(), inquiryId)
         && incoming().ownerId == request.auth.uid
         && incoming().status == 'pending'
@@ -424,13 +441,22 @@ service cloud.firestore {
     match /visits/{visitId} {
       allow get: if isValidId(visitId) && isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isOperator());
-      allow create: if isValidId(visitId) && isVerified()
+      allow create: if isValidId(visitId) && isVerifiedOrGoogle()
         && isValidVisit(incoming(), visitId)
         && incoming().ownerId == request.auth.uid
-        && incoming().status == 'requested'
+        && incoming().status in ['requested', 'pending']
+        && (!('emailStatus' in incoming()) || incoming().emailStatus == 'pending')
+        && (
+          isOperator() ||
+          !incoming().keys().hasAny([
+            'scheduledDate', 'assignedStaffId', 'inspectionNotes',
+            'adminNotes', 'actualWeightQuintals', 'qualityGrade',
+            'finalNegotiatedPrice'
+          ])
+        )
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isValidId(visitId) && isVerified()
+      allow update: if isValidId(visitId) && isVerifiedOrGoogle()
         && isValidVisit(incoming(), visitId)
         && incoming().id == existing().id
         && incoming().ownerId == existing().ownerId
@@ -440,8 +466,14 @@ service cloud.firestore {
           isOperator() ||
           (
             existing().ownerId == request.auth.uid
-            && existing().status == 'requested'
+            && existing().status in ['requested', 'pending']
             && incoming().diff(existing()).affectedKeys().hasOnly(['preferredDate', 'preferredTime', 'instructions', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerId == request.auth.uid
+            && 'emailStatus' in existing()
+            && existing().emailStatus == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['emailStatus', 'emailSentAt', 'emailError', 'updatedAt'])
           )
         );
       allow delete: if isValidId(visitId) && isAdmin();
@@ -494,7 +526,7 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow get: if isValidId(notificationId) && isSignedIn() && (existing().recipientId == request.auth.uid || isOperator());
       allow list: if isSignedIn() && (existing().recipientId == request.auth.uid || isOperator());
-      allow create: if isValidId(notificationId) && isVerified()
+      allow create: if isValidId(notificationId) && isVerifiedOrGoogle()
         && isValidNotification(incoming(), notificationId)
         && incoming().createdAt == request.time
         && (isOperator() || incoming().recipientId == request.auth.uid);

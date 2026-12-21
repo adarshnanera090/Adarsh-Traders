@@ -58,9 +58,9 @@ export function formatUnitLabel(unit: QuantityUnit): string {
 }
 
 export function formatSourceLabel(sourceType?: RateSourceType | string): string {
-  if (sourceType === 'api_feed') return 'Mandi API Feed';
-  if (sourceType === 'manual_entry') return 'Manual Entry (Admin)';
-  return 'Reference Sample Data';
+  if (sourceType === 'api_feed') return 'Government Mandi (Agmarknet)';
+  if (sourceType === 'manual_entry') return 'Admin Entered';
+  return 'Sample / Demo Reference';
 }
 
 export function formatFirestoreTime(value: unknown): string {

@@ -93,7 +93,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                 onClick={openAuthModal}
                 className="gold-button px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Login / Register
+                Sign In
               </button>
             )}
             <button
@@ -189,7 +189,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                   }}
                   className="gold-button w-full py-3 rounded-lg text-sm font-semibold cursor-pointer"
                 >
-                  Login / Register
+                  Sign In
                 </button>
               )}
             </div>

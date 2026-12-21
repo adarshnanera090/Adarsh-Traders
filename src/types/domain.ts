@@ -21,7 +21,18 @@ export type InquiryStatus =
   | 'completed'
   | 'cancelled';
 
-export type VisitStatus = 'requested' | 'scheduled' | 'inspected' | 'completed' | 'rejected';
+export type VisitStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'assigned'
+  | 'completed'
+  | 'cancelled'
+  | 'requested'
+  | 'scheduled'
+  | 'inspected'
+  | 'rejected';
+
+export type VisitEmailStatus = 'pending' | 'sent' | 'failed' | 'unconfigured';
 
 export type QuotationStatus = 'sent' | 'accepted' | 'rejected' | 'expired';
 
@@ -51,7 +62,9 @@ export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
+  fullName?: string;
   phone?: string;
+  mobile?: string;
   role: UserRole;
   village?: string;
   district?: string;
@@ -98,7 +111,10 @@ export interface Product {
 export interface MarketRate {
   id: string;
   commodity: string;
+  officialCommodity?: string;
+  commodityCategory?: CommodityCategory;
   variety?: string;
+  grade?: string;
   market: string;
   district: string;
   state: string;
@@ -107,6 +123,7 @@ export interface MarketRate {
   modalRate: number;
   previousRate?: number;
   arrivalTonnes?: number;
+  arrivalDate?: string;
   sourceType: RateSourceType;
   sourceName: string;
   updatedBy?: string;
@@ -158,11 +175,15 @@ export interface VisitRequest {
   sellerCategory: 'farmer' | 'mill_owner';
   sellerName: string;
   phone: string;
+  email?: string;
   village?: string;
   district?: string;
   address?: string;
   mapsUrl?: string;
   commoditiesSummary: string;
+  quantity?: number;
+  unit?: QuantityUnit;
+  productDetails?: string;
   estimatedTotalQuintals: number;
   preferredDate?: string;
   preferredTime?: string;
@@ -170,10 +191,14 @@ export interface VisitRequest {
   status: VisitStatus;
   scheduledDate?: string;
   assignedStaffId?: string;
+  adminNotes?: string;
   inspectionNotes?: string;
   actualWeightQuintals?: number;
   qualityGrade?: string;
   finalNegotiatedPrice?: number;
+  emailStatus?: VisitEmailStatus;
+  emailSentAt?: string;
+  emailError?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

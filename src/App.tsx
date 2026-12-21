@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
 import { CinematicIntro } from './components/CinematicIntro';
 import { Header } from './components/Header';
@@ -21,9 +21,30 @@ import { PageRoute } from './types/domain';
 const INTRO_STORAGE_KEY = 'adarsh_traders_intro_seen_v1';
 
 function AppShell() {
+  const { user, isOperator, authReady } = useAuth();
   const [currentPage, setCurrentPage] = useState<PageRoute>('home');
   const [showIntro, setShowIntro] = useState(false);
   const [veoModalOpen, setVeoModalOpen] = useState(false);
+  const prevUserUidRef = useRef<string | null>(null);
+  const pendingOperatorRedirectRef = useRef(false);
+
+  // Automatically route authorized owner/staff to the Admin Console right after signing in
+  // (without hijacking navigation if they later browse other pages while already signed in).
+  useEffect(() => {
+    if (!authReady) return;
+    const currentUid = user?.uid ?? null;
+    if (prevUserUidRef.current === null && currentUid !== null) {
+      pendingOperatorRedirectRef.current = true;
+    }
+    if (currentUid === null) {
+      pendingOperatorRedirectRef.current = false;
+    }
+    if (pendingOperatorRedirectRef.current && isOperator) {
+      setCurrentPage('admin');
+      pendingOperatorRedirectRef.current = false;
+    }
+    prevUserUidRef.current = currentUid;
+  }, [authReady, user, isOperator]);
 
   useEffect(() => {
     try {

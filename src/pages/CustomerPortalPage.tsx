@@ -147,7 +147,7 @@ export function CustomerPortalPage({ onNavigate }: { onNavigate: (page: PageRout
             onClick={openAuthModal}
             className="gold-button px-6 py-3 rounded-lg text-sm font-semibold cursor-pointer"
           >
-            Login / Register
+            Sign In
           </button>
         </div>
       </div>

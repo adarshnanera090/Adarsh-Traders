@@ -5,6 +5,7 @@ import {
   doc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -166,6 +167,32 @@ export function AdminPanelPage() {
       void loadAdminData();
     }
   }, [authReady, isOperator, loadAdminData]);
+
+  // Real-time listener so new visit requests appear in the Admin Panel immediately
+  useEffect(() => {
+    if (!authReady || !isOperator) return;
+    const unsub = onSnapshot(
+      query(collection(db, 'visits'), limit(100)),
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<VisitRequest, 'id'>),
+        }));
+        list.sort((a, b) => {
+          const getMs = (v: unknown) =>
+            v && typeof v === 'object' && 'toMillis' in v && typeof (v as { toMillis: () => number }).toMillis === 'function'
+              ? (v as { toMillis: () => number }).toMillis()
+              : 0;
+          return getMs(b.createdAt) - getMs(a.createdAt);
+        });
+        setVisits(list);
+      },
+      (err) => {
+        console.warn('Real-time visits listener error:', err);
+      }
+    );
+    return unsub;
+  }, [authReady, isOperator]);
 
   const commodityChart = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -564,7 +591,7 @@ export function AdminPanelPage() {
               { label: 'Total Customers', value: customers.length },
               { label: 'Farmers / Mills / Buyers', value: `${customers.filter((c) => c.role === 'farmer').length} / ${customers.filter((c) => c.role === 'mill_owner').length} / ${customers.filter((c) => c.role === 'buyer').length}` },
               { label: 'Total Inquiries', value: inquiries.length },
-              { label: 'Pending / Scheduled Visits', value: `${visits.filter((v) => v.status === 'requested').length} / ${visits.filter((v) => v.status === 'scheduled').length}` },
+              { label: 'Pending / Scheduled Visits', value: `${visits.filter((v) => v.status === 'pending' || v.status === 'requested').length} / ${visits.filter((v) => v.status === 'confirmed' || v.status === 'assigned' || v.status === 'scheduled').length}` },
               { label: 'Completed Visits', value: visits.filter((v) => v.status === 'completed').length },
               { label: 'Confirmed Orders', value: orders.length },
               { label: 'Purchase Volume', value: formatINR(purchaseTotal) },
@@ -712,67 +739,134 @@ export function AdminPanelPage() {
         </div>
       ) : tab === 'visits' ? (
         <div className="space-y-4">
-          {visits.map((v) => (
-            <div key={v.id} className="bg-[#121614] border border-white/10 rounded-xl p-5 space-y-3 text-xs">
-              <div className="flex flex-wrap justify-between gap-2">
-                <div>
-                  <p className="font-mono text-[#ecc86e]">{v.id} · {v.sellerCategory.replace('_', ' ')}</p>
-                  <p className="text-sm font-medium text-[#f5efe2]">{v.sellerName} ({v.phone})</p>
-                  <p className="text-[#b8b09c]">{v.commoditiesSummary} (~{v.estimatedTotalQuintals} Qtl)</p>
-                </div>
-                {v.mapsUrl && (
-                  <a
-                    href={v.mapsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#ecc86e] hover:underline self-start"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    Open in Google Maps
-                  </a>
-                )}
-              </div>
-
-              <div className="grid sm:grid-cols-4 gap-3 pt-2">
-                <select
-                  value={v.status}
-                  onChange={(e) => updateVisit(v, { status: e.target.value as VisitStatus })}
-                  className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
-                >
-                  {['requested', 'scheduled', 'inspected', 'completed', 'rejected'].map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                <input
-                  type="date"
-                  defaultValue={v.scheduledDate || v.preferredDate || ''}
-                  onBlur={(e) => updateVisit(v, { scheduledDate: e.target.value })}
-                  className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
-                />
-                <input
-                  type="number"
-                  placeholder="Actual weight (Qtl)"
-                  defaultValue={v.actualWeightQuintals ?? ''}
-                  onBlur={(e) => updateVisit(v, { actualWeightQuintals: Number(e.target.value) || 0 })}
-                  className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
-                />
-                <input
-                  type="number"
-                  placeholder="Final price (INR)"
-                  defaultValue={v.finalNegotiatedPrice ?? ''}
-                  onBlur={(e) => updateVisit(v, { finalNegotiatedPrice: Number(e.target.value) || 0 })}
-                  className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
-                />
-              </div>
-              <input
-                type="text"
-                placeholder="Inspection notes (moisture, quality grade, remarks) — saves on blur"
-                defaultValue={v.inspectionNotes || ''}
-                onBlur={(e) => updateVisit(v, { inspectionNotes: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
-              />
+          {visits.length === 0 ? (
+            <div className="bg-[#121614] border border-white/10 rounded-xl p-8 text-center text-xs text-[#b8b09c]">
+              No visit requests yet. New requests submitted on Request Visit appear here automatically in real time.
             </div>
-          ))}
+          ) : (
+            visits.map((v) => {
+              const emailBadge =
+                v.emailStatus === 'sent'
+                  ? { label: 'Email Sent', cls: 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300' }
+                  : v.emailStatus === 'failed'
+                    ? { label: 'Email Failed', cls: 'border-red-500/40 bg-red-950/50 text-red-300' }
+                    : v.emailStatus === 'unconfigured'
+                      ? { label: 'Email Not Configured', cls: 'border-amber-500/40 bg-amber-950/50 text-amber-300' }
+                      : { label: 'Email Pending', cls: 'border-white/15 bg-white/5 text-[#b8b09c]' };
+
+              return (
+                <div key={v.id} className="bg-[#121614] border border-white/10 rounded-xl p-5 space-y-3 text-xs">
+                  <div className="flex flex-wrap justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[#ecc86e]">{v.id}</span>
+                        <span className="text-[#8f8774] capitalize">· {v.sellerCategory.replace('_', ' ')}</span>
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-medium ${emailBadge.cls}`}>
+                          {emailBadge.label}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-[#f5efe2]">
+                        {v.sellerName} · <a href={`tel:+91${v.phone}`} className="font-mono text-[#ecc86e] hover:underline">{v.phone}</a>
+                        {v.email ? <span className="text-[#b8b09c] font-normal"> · {v.email}</span> : null}
+                      </p>
+                      <p className="text-[#d4cbb8]">
+                        {v.commoditiesSummary}
+                        {v.quantity ? ` · ${v.quantity} ${v.unit || 'quintal'}` : ''} (~{v.estimatedTotalQuintals} Qtl)
+                      </p>
+                      {v.productDetails && (
+                        <p className="text-[#b8b09c]">Details: {v.productDetails}</p>
+                      )}
+                      <p className="text-[#8f8774]">
+                        {[v.address, v.village, v.district].filter(Boolean).join(', ') || 'Location not specified'}
+                        {v.preferredDate ? ` · Preferred: ${v.preferredDate}` : ''}
+                        {v.preferredTime ? ` (${v.preferredTime})` : ''}
+                      </p>
+                      {v.instructions && (
+                        <p className="text-[#b8b09c]">Customer notes: {v.instructions}</p>
+                      )}
+                      {v.emailError && (
+                        <p className="text-[11px] text-amber-300">Email note: {v.emailError}</p>
+                      )}
+                    </div>
+                    {v.mapsUrl && (
+                      <a
+                        href={v.mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[#ecc86e] hover:underline self-start shrink-0"
+                      >
+                        <MapPin className="w-4 h-4" />
+                        Open in Google Maps
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2">
+                    <select
+                      aria-label="Visit status"
+                      value={v.status}
+                      onChange={(e) => updateVisit(v, { status: e.target.value as VisitStatus })}
+                      className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2] capitalize"
+                    >
+                      {['pending', 'confirmed', 'assigned', 'completed', 'cancelled', 'requested', 'scheduled', 'inspected', 'rejected'].map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Assign staff"
+                      value={v.assignedStaffId || ''}
+                      onChange={(e) => updateVisit(v, { assignedStaffId: e.target.value })}
+                      className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
+                    >
+                      <option value="">Assign Staff (Unassigned)</option>
+                      {staffList.map((st) => (
+                        <option key={st.uid} value={st.uid}>
+                          {st.name} ({st.email})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      aria-label="Scheduled date"
+                      defaultValue={v.scheduledDate || v.preferredDate || ''}
+                      onBlur={(e) => updateVisit(v, { scheduledDate: e.target.value })}
+                      className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Actual weight (Qtl)"
+                      defaultValue={v.actualWeightQuintals ?? ''}
+                      onBlur={(e) => updateVisit(v, { actualWeightQuintals: Number(e.target.value) || 0 })}
+                      className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Final price (INR)"
+                      defaultValue={v.finalNegotiatedPrice ?? ''}
+                      onBlur={(e) => updateVisit(v, { finalNegotiatedPrice: Number(e.target.value) || 0 })}
+                      className="px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
+                    />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Admin notes — saves on blur"
+                      defaultValue={v.adminNotes || ''}
+                      onBlur={(e) => updateVisit(v, { adminNotes: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Inspection notes (moisture, quality grade) — saves on blur"
+                      defaultValue={v.inspectionNotes || ''}
+                      onBlur={(e) => updateVisit(v, { inspectionNotes: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0d0c] border border-white/15 text-[#f5efe2]"
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       ) : tab === 'quotations' ? (
         <div className="space-y-4">
@@ -982,12 +1076,12 @@ export function AdminPanelPage() {
             },
             {
               title: 'Visit Requests CSV',
-              desc: 'All farm & mill inspection requests with final weights.',
+              desc: 'All farm & mill inspection requests with email status and final weights.',
               onExport: () =>
                 exportRowsToCSV(
                   'adarsh-traders-visits.csv',
-                  ['ID', 'Category', 'Seller', 'Phone', 'Village', 'Status', 'Est Qtl', 'Actual Qtl', 'Final Price'],
-                  visits.map((v) => [v.id, v.sellerCategory, v.sellerName, v.phone, v.village, v.status, v.estimatedTotalQuintals, v.actualWeightQuintals, v.finalNegotiatedPrice])
+                  ['ID', 'Category', 'Seller', 'Phone', 'Email', 'Village', 'District', 'Commodities', 'Est Qtl', 'Status', 'Email Status', 'Actual Qtl', 'Final Price'],
+                  visits.map((v) => [v.id, v.sellerCategory, v.sellerName, v.phone, v.email, v.village, v.district, v.commoditiesSummary, v.estimatedTotalQuintals, v.status, v.emailStatus || 'pending', v.actualWeightQuintals, v.finalNegotiatedPrice])
                 ),
             },
             {
